@@ -21,7 +21,7 @@ async function loadMenu() {
   let data, live = false;
   try { data = await readMenu(config.menuUrl); live = data.mode === 'toast-api'; }
   catch { data = await readMenu('menu.json'); }
-  menus = data.menus.filter(m => m.groups.length);
+  menus = data.menus.filter(m => m.groups.length && !['tiffin', 'catering'].includes(m.name.trim().toLowerCase()));
   const date = new Date(data.fetchedAt).toLocaleString('en-US', { month:'short', day:'numeric', year:'numeric', hour:'numeric', minute:'2-digit' });
   $('#source-note').textContent = live
     ? 'Synced from Toast · '+date+' · Availability, options and final prices confirmed on Toast.'

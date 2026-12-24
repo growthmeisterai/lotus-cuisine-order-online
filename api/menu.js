@@ -80,7 +80,7 @@ function normalizeMenu(payload, restaurantGuid) {
     }
     return result;
   }
-  const menus = payload.menus.filter(publicOnline).map(menu => ({ id: menu.guid, name: menu.name, groups: groups(menu.menuGroups) })).filter(menu => menu.groups.length);
+  const menus = payload.menus.filter(publicOnline).filter(menu => !['tiffin', 'catering'].includes(menu.name.trim().toLowerCase())).map(menu => ({ id: menu.guid, name: menu.name, groups: groups(menu.menuGroups) })).filter(menu => menu.groups.length);
   if (!menus.length) throw new ToastError('TOAST_NO_ONLINE_MENUS', 'menu');
   return { mode: 'toast-api', fetchedAt: new Date().toISOString(), lastUpdated: payload.lastUpdated || null,
     source: 'Toast Menus V2 API', availabilityVerified: false, checkoutEnabled: false, menus };
