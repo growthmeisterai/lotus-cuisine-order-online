@@ -24,7 +24,19 @@ async function requestJson(url, options, stage) {
   let response;
   try { response = await fetch(url, { ...options, redirect: 'error', signal: AbortSignal.timeout(12000) }); }
   catch { throw new ToastError('TOAST_CONNECTION_FAILED', stage); }
-  if (!response.ok) throw new ToastError(stage === 'authentication' ? 'TOAST_AUTHENTICATION_FAILED' : 'TOAST_MENU_REQUEST_FAILED', stage, response.status);
+  if (!response.ok) {
+    const error = new ToastError(stage === 'authentication' ? 'TOAST_AUTHENTICATION_FAILED' : 'TOAST_MENU_REQUEST_FAILED', stage, response.status);
+    // Classify upstream text locally; never return or log the text itself.
+    let detail = '';
+    try { detail = (await response.text()).slice(0, 10000).toLowerCase(); } catch {}
+    if (response.status === 403) {
+      error.reason = /scope|permission/.test(detail) ? 'SCOPE_OR_PERMISSION_DENIED'
+        : /restaurant|location/.test(detail) ? 'RESTAURANT_ACCESS_DENIED'
+        : 'ACCESS_DENIED';
+    }
+    if (response.status === 404) error.reason = 'RESTAURANT_OR_PUBLISHED_MENU_NOT_FOUND';
+    throw error;
+  }
   try { return await response.json(); } catch { throw new ToastError('TOAST_RESPONSE_INVALID', stage); }
 }
 async function accessToken(config) {
@@ -96,7 +108,7 @@ async function handler(req, res) {
     res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=60, must-revalidate');
     return res.status(200).json(menuCache.data);
   } catch (error) {
-    const safe = error instanceof ToastError ? { error: error.code, stage: error.stage, upstreamStatus: error.upstreamStatus || null } : { error: 'TOAST_CONNECTION_FAILED', stage: 'menu' };
+    const safe = error instanceof ToastError ? { error: error.code, stage: error.stage, upstreamStatus: error.upstreamStatus || null, reason: error.reason || null } : { error: 'TOAST_CONNECTION_FAILED', stage: 'menu' };
     // Never log upstream bodies, request headers, configuration values or raw exceptions.
     console.error('Toast menu read failed', safe);
     return res.status(503).json({ ...safe, message: 'Live menu unavailable. No ordering or payment is enabled.' });
