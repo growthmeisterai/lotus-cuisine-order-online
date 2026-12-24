@@ -5,3 +5,4 @@ INTEGRATION.md
 check.cjs
 sync-menu.py
 *.png
+test/
