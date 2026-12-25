@@ -2,7 +2,11 @@
 
 ## Current deployment
 
-Lotus After Dark is the selected design. The page renders `menu.json`, a timestamped import of the restaurant's public Toast ordering page. A server-side `/api/menu` adapter is now deployed and the frontend calls it first. The first connection authenticated successfully, then Toast returned 403 Forbidden for `/menus/v2/menus`. Live menu access remains unresolved; on errors the page explicitly labels and shows the saved snapshot. No cart, payment or order submission is enabled. Import scripts remain development tools.
+Lotus After Dark is live on Vercel with authenticated menu reads. Enabling the Toast menu scope resolved the original 403 after a fresh authentication token. Tiffin and Catering are hidden on the website.
+
+The cart supports Toast modifier choices (including required and nested groups), quantities, edits, removal, clearing and browser-local persistence. It uses integer cents for estimates. The adapter now exposes menu tax references, tax-inclusion flags and public modifier fields; tax rates are retrieved separately through `/config/v2/taxRates` when permitted. The currently retrieved standard tax components total 9.25%, and items are marked TAX_NOT_INCLUDED. This is not a hardcoded site-wide rate.
+
+Estimated subtotal, tax and total are available for supported simple percentage/base-price cases. Complex pricing or missing rates are labelled for confirmation. No cart can charge a card or create an order: checkout is disabled, stock/time availability is unverified, and final quoting still needs implementation.
 
 ## 1. Connect the authorized Toast menu API
 
@@ -26,17 +30,15 @@ Implement a Vercel server function at `/api/menu`. It should:
 5. Cache menu reads with a short documented freshness window to respect Toast rate limits. Use an appropriate shared cache/storage if last-known data must survive cold starts. Refresh via an authorized webhook only if that event and subscription are available; otherwise poll within allowed limits.
 6. Return only normalized public menu data plus `mode`, `fetchedAt` and freshness/status fields. Log safe diagnostics without credentials, bearer tokens or customer data. Handle timeouts, 401/403, 429 with Retry-After, malformed data and outages. A stale snapshot can remain browseable with a visible status; it must not silently authorize checkout.
 
-Then change `config.menuUrl` in `app.js` from `menu.json` to `/api/menu`. Update the source label to distinguish authenticated sync, stale data and snapshots honestly. The API adapter and frontend switch are implemented. Its first authentication succeeded, but the menu request was denied with 403. Confirm the credential's menu read scopes, endpoint entitlement and restaurant authorization before claiming live sync is active. The draft filters explicit visibility to TOAST_ONLINE_ORDERING, renders fixed BASE_PRICE values only, and leaves stock availability unverified. Modifier references are preserved, but full modifier selection data still needs implementation for the cart.
+Then change `config.menuUrl` in `app.js` from `menu.json` to `/api/menu`. Update the source label to distinguish authenticated sync, stale data and snapshots honestly. The API adapter, frontend switch and basic modifier-selection cart are implemented. Authenticated reads now work. The draft filters explicit visibility to TOAST_ONLINE_ORDERING and leaves stock/time availability unverified. Supported base prices and simple modifier prices are estimated client-side; complex pricing requires a future authoritative quote.
 
-## 2. Add a cart before enabling checkout
+## 2. Cart status and checkout prerequisites
 
-Extend the existing item dialog with modifier groups, quantity and an Add to cart action. Required options and nested selection constraints must be satisfied. Do not invent modifiers or assume the public page snapshot includes them.
+Implemented: add/edit/remove/clear, quantities, required and nested modifier choices, separate lines for different customizations/notes, localStorage restoration, changed-price warnings, and estimated tax from applicable tax-rate references. A local cart change is not an order cancellation; no order has yet been placed.
 
-Use a line identity based on item GUID + sorted modifier selections + relevant size/price variant + notes. Different configurations of one item must stay separate. Provide remove/edit/quantity actions, an accessible cart drawer and a mobile cart summary. Restore non-sensitive cart selections from localStorage; do not persist payment data or bearer tokens there.
+Before enabling payment, replace browser estimates with server-side validation/quoting of current items, selections, taxes, fees, tips and fulfillment. Revalidate restored carts and obtain explicit acceptance of the final quote. Account for price variants, substitution policies, pre-modifiers, default modifiers, discounts and availability. Client-side prices and localStorage must never be treated as authoritative.
 
-Show a provisional subtotal only until server-side validation can resolve authoritative prices, taxes, fees, tips, dining options and availability. Store prices as integer cents for display calculations and respect the source's rounding rules. Revalidate restored carts against the newest menu, with clear prompts when options or prices change.
-
-A client-side cart can be built with read-only access. It cannot submit an order or transfer selections automatically into the restaurant's hosted Toast checkout. Keep checkout unavailable until the supported end-to-end ordering path is ready.
+The cart cannot automatically transfer to hosted Toast checkout. No payment or order submission is enabled.
 
 ## 3. Payment, Toast order submission and kitchen preparation
 
