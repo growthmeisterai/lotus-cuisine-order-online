@@ -73,7 +73,8 @@ function normalizeMenu(payload, restaurantGuid) {
         prices: item.pricingStrategy === 'BASE_PRICE' && typeof item.price === 'number' && Number.isFinite(item.price) && item.price >= 0 ? [item.price] : [],
         pricingStrategy: item.pricingStrategy || null,
         image: photo(item), outOfStock: null, hasModifiers: (item.modifierGroupReferences || []).length > 0,
-        modifierGroupReferences: item.modifierGroupReferences || []
+        modifierGroupReferences: item.modifierGroupReferences || [],
+        taxInfo: Array.isArray(item.taxInfo) ? item.taxInfo : [], taxInclusion: item.taxInclusion || null
       }));
       if (items.length) result.push({ id: group.guid, name, items });
       result.push(...groups(group.menuGroups, name));
@@ -82,7 +83,13 @@ function normalizeMenu(payload, restaurantGuid) {
   }
   const menus = payload.menus.filter(publicOnline).filter(menu => !['tiffin', 'catering'].includes(menu.name.trim().toLowerCase())).map(menu => ({ id: menu.guid, name: menu.name, groups: groups(menu.menuGroups) })).filter(menu => menu.groups.length);
   if (!menus.length) throw new ToastError('TOAST_NO_ONLINE_MENUS', 'menu');
-  return { mode: 'toast-api', fetchedAt: new Date().toISOString(), lastUpdated: payload.lastUpdated || null,
+  const pick = (record, fields) => Object.fromEntries(fields.filter(key => record[key] !== undefined).map(key => [key, record[key]]));
+  const references = (source, fields) => Object.fromEntries(Object.entries(source || {}).filter(([, value]) => value && typeof value === 'object' && value.guid).map(([key, value]) => [key, pick(value, fields)]));
+  const modifierGroups = references(payload.modifierGroupReferences, ['guid', 'referenceId', 'name', 'visibility', 'pricingStrategy', 'pricingRules', 'defaultOptionsChargePrice', 'defaultOptionsSubstitutionPricing', 'minSelections', 'maxSelections', 'requiredMode', 'isMultiSelect', 'preModifierGroupReference', 'modifierOptionReferences']);
+  const modifierOptions = references(payload.modifierOptionReferences, ['guid', 'referenceId', 'name', 'visibility', 'price', 'pricingStrategy', 'pricingRules', 'isDefault', 'shouldChargePrice', 'allowsDuplicates', 'modifierGroupReferences', 'taxInfo', 'modifierOptionTaxInfo']);
+  const allItems = menus.flatMap(menu => menu.groups.flatMap(group => group.items));
+  const taxSummary = { itemsWithTaxReferences: allItems.filter(item => item.taxInfo.length).length, taxInclusionModes: [...new Set(allItems.map(item => item.taxInclusion).filter(Boolean))], taxRateCountInMenu: Array.isArray(payload.taxRates) ? payload.taxRates.length : 0 };
+  return { modifierGroups, modifierOptions, taxSummary, mode: 'toast-api', fetchedAt: new Date().toISOString(), lastUpdated: payload.lastUpdated || null,
     source: 'Toast Menus V2 API', availabilityVerified: false, checkoutEnabled: false, menus };
 }
 async function loadMenu() {
@@ -95,7 +102,16 @@ async function loadMenu() {
     if (error.upstreamStatus === 401) tokenCache = null;
     throw error;
   }
-  return normalizeMenu(payload, config.restaurantGuid);
+  const result = normalizeMenu(payload, config.restaurantGuid);
+  // Tax configuration is optional: insufficient configuration scope must not hide the menu.
+  try {
+    const rates = await requestJson(`${config.origin}/config/v2/taxRates`, { headers: { Accept: 'application/json', Authorization: `Bearer ${token}`, 'Toast-Restaurant-External-ID': config.restaurantGuid } }, 'tax');
+    if (!Array.isArray(rates)) throw new ToastError('TOAST_RESPONSE_INVALID', 'tax');
+    result.taxConfiguration = { status: 'available', complete: false, rates: rates.map(rate => ({ id: rate.guid, name: rate.name, rate: rate.rate, type: rate.type, roundingType: rate.roundingType, taxTable: rate.taxTable })) };
+  } catch (error) {
+    result.taxConfiguration = { status: error.upstreamStatus === 403 ? 'access-denied' : 'unavailable', rates: [] };
+  }
+  return result;
 }
 async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
