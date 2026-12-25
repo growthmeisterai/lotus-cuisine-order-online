@@ -6,9 +6,9 @@
   function analyze(item,raw,data){
     const rows=[],errors=[],chosen=Object.create(null),options=[];let unit=cents(item.prices?.length===1?item.prices[0]:null),quote=unit===null;
     if(item.outOfStock===true)errors.push('This item is unavailable.');
-    if(item.hasModifiers&&!item.modifierGroupReferences?.length)errors.push('Customization is unavailable for this saved item. Please check Toast.');
+    if(item.hasModifiers&&!item.modifierGroupReferences?.length)errors.push('Customization is unavailable for this saved item. Please try again when the menu refreshes.');
     function walk(refs,prefix,depth){
-      if(depth>8){errors.push('These options require confirmation on Toast.');return;}
+      if(depth>8){errors.push('These options require confirmation.');return;}
       for(const ref of refs||[]){const path=prefix+String(ref),group=data.modifierGroups?.[ref];
         if(!group){errors.push('Item options have changed or are unavailable.');continue;}if(!online(group))continue;
         const available=(group.modifierOptionReferences||[]).map(r=>({ref:String(r),...data.modifierOptions?.[r]})).filter(o=>o.guid&&online(o));

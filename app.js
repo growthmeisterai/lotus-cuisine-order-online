@@ -1,5 +1,5 @@
 'use strict';
-const config = {name:'Lotus Cuisine of India', menuUrl:'/api/menu', orderUrl:'https://lotuscuisineofindia.toast.site/order'};
+const config = {name:'Lotus Cuisine of India', menuUrl:'/api/menu'};
 const $ = s => document.querySelector(s);
 const Core = window.LotusCart;
 const money = n => new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(n);
@@ -116,7 +116,7 @@ async function loadMenu(){
   menus=data.menus.filter(m=>m.groups.length&&!['tiffin','catering'].includes(m.name.trim().toLowerCase()));if(!menus.length)throw new Error('No menus');
   menuData={...data,menus};itemMap=Core.catalogue(menuData);
   const date=new Date(data.fetchedAt).toLocaleString('en-US',{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'});
-  $('#source-note').textContent=live?'Synced from Toast · '+date+' · Draft cart. Prices and availability need final confirmation.':'Live sync unavailable · Saved menu from '+date+' · Some item options may be unavailable.';
+  $('#source-note').textContent=live?'Menu updated · '+date+' · Draft cart. Prices and availability need final confirmation.':'Live sync unavailable · Saved menu from '+date+' · Some item options may be unavailable.';
   $('#source-note').dataset.mode=live?'live':'snapshot';tabs();render();renderCart();
 }
-loadMenu().catch(()=>{$('#results').replaceChildren(el('p','empty','The menu could not be loaded. Please use Order on Toast to view the current menu.'));$('#results').setAttribute('aria-busy','false');$('#source-note').textContent='Menu temporarily unavailable.';renderCart();});
+loadMenu().catch(()=>{$('#results').replaceChildren(el('p','empty','The menu could not be loaded. Please refresh the page or try again shortly.'));$('#results').setAttribute('aria-busy','false');$('#source-note').textContent='Menu temporarily unavailable.';renderCart();});
